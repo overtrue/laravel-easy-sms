@@ -1,0 +1,35 @@
+name: Generate Composer lock candidate
+
+on:
+  push:
+    branches: [maintenance/guzzle-security-20261218]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Regenerate lock with Composer
+        run: composer update guzzlehttp/guzzle --with-all-dependencies --no-install --no-interaction --no-scripts
+      - name: Validate generated lock
+        run: composer validate --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-composer-lock
+          path: composer.lock
+          if-no-files-found: error
+          retention-days: 3
+      - name: Audit generated production and development dependencies
+        run: |
+          composer audit --locked --no-dev
+          composer audit --locked
