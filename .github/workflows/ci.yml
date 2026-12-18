@@ -17,12 +17,18 @@ jobs:
           php-version: '8.3'
       - name: Install dependencies
         run: composer install
+      - name: Validate and audit locked dependencies
+        run: |
+          composer validate --strict
+          composer check-platform-reqs
+          composer audit --locked --no-dev
+          composer audit --locked
       - name: PHPCSFixer check
         run: composer check-style
   phpunit:
     strategy:
       matrix:
-        php_version: [8.3, 8.4, 8.5]
+        php_version: [8.3, 8.4, 8.5, 8.6]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -33,5 +39,43 @@ jobs:
           coverage: xdebug
       - name: Install dependencies
         run: composer install
+      - name: Check platform requirements
+        run: composer check-platform-reqs
       - name: PHPUnit check
         run: ./vendor/bin/phpunit --do-not-fail-on-warning --do-not-fail-on-deprecation
+
+  dependency-resolution:
+    strategy:
+      fail-fast: false
+      matrix:
+        php_version: [8.3, 8.4, 8.5, 8.6]
+        dependencies: [lowest, highest]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup PHP environment
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php_version }}
+          tools: composer:v2
+          coverage: none
+      - name: Resolve dependencies for actual PHP version
+        env:
+          DEPENDENCY_MODE: ${{ matrix.dependencies }}
+        run: |
+          composer config --unset platform.php
+          if [ "$DEPENDENCY_MODE" = lowest ]; then
+            composer update --prefer-lowest --prefer-stable --no-interaction
+          else
+            composer update --prefer-stable --no-interaction
+          fi
+      - name: Validate dependency resolution
+        run: |
+          composer validate --strict
+          composer check-platform-reqs
+          composer show overtrue/easy-sms
+          composer show guzzlehttp/guzzle
+          composer audit --locked --no-dev
+          composer audit --locked
+      - name: PHPUnit check
+        run: composer test
