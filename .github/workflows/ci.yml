@@ -79,3 +79,40 @@ jobs:
           composer audit --locked
       - name: PHPUnit check
         run: composer test
+
+  consumer-dependency-boundaries:
+    name: Consumer / PHP ${{ matrix.php }} / Easy SMS ${{ matrix.easy_sms }} / Guzzle ${{ matrix.guzzle }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Easy SMS 3.2.2 supports PHP 8.3 and Guzzle 7; 3.5.1 requires PHP >=8.4.
+          - {php: '8.3', easy_sms: '3.2.2', guzzle: '7.19.1'}
+          - {php: '8.4', easy_sms: '3.5.1', guzzle: '7.19.1'}
+          - {php: '8.4', easy_sms: '3.5.1', guzzle: '8.8.1'}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+      - name: Resolve production dependencies as an independent consumer
+        env:
+          EASY_SMS_VERSION: ${{ matrix.easy_sms }}
+          GUZZLE_VERSION: ${{ matrix.guzzle }}
+        run: |
+          consumer_dir="$(mktemp -d)"
+          cd "$consumer_dir"
+          composer init --name=maintenance/easy-sms-consumer --no-interaction
+          composer config repositories.local path "$GITHUB_WORKSPACE"
+          composer require 'overtrue/laravel-easy-sms:@dev' 'laravel/framework:13.46.0' "overtrue/easy-sms:${EASY_SMS_VERSION}" "guzzlehttp/guzzle:${GUZZLE_VERSION}" --prefer-dist --no-interaction
+          composer check-platform-reqs --no-dev
+          composer audit --locked --no-dev
+          composer show overtrue/laravel-easy-sms
+          composer show overtrue/easy-sms
+          composer show laravel/framework
+          composer show guzzlehttp/guzzle
