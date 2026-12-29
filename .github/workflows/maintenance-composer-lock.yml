@@ -1,0 +1,38 @@
+name: Generate maintenance Composer lock
+
+on:
+  push:
+    branches: [maintenance/transitive-security-20261229]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Resolve affected dependencies
+        run: |
+          composer update egulias/email-validator league/commonmark --prefer-stable --no-interaction --prefer-dist --no-scripts --no-plugins
+          composer validate --strict
+          composer check-platform-reqs
+          composer audit --locked --no-dev
+          composer audit --locked
+          composer show --locked egulias/email-validator
+          composer show --locked league/commonmark
+          sha256sum composer.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: composer-lock
+          path: composer.lock
+          if-no-files-found: error
+          retention-days: 3
