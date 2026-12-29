@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
   phpcs:
     runs-on: ubuntu-latest
@@ -27,6 +30,7 @@ jobs:
         run: composer check-style
   phpunit:
     strategy:
+      fail-fast: false
       matrix:
         php_version: [8.3, 8.4, 8.5, 8.6]
     runs-on: ubuntu-latest
@@ -87,9 +91,11 @@ jobs:
       matrix:
         include:
           # Easy SMS 3.2.2 supports PHP 8.3 and Guzzle 7; 3.5.1 requires PHP >=8.4.
-          - {php: '8.3', easy_sms: '3.2.2', guzzle: '7.19.1'}
-          - {php: '8.4', easy_sms: '3.5.1', guzzle: '7.19.1'}
-          - {php: '8.4', easy_sms: '3.5.1', guzzle: '8.8.1'}
+          - {php: '8.3', laravel: '13.46.0', easy_sms: '3.2.2', guzzle: '7.19.1'}
+          - {php: '8.4', laravel: '13.46.0', easy_sms: '3.5.1', guzzle: '7.19.1'}
+          - {php: '8.4', laravel: '13.46.0', easy_sms: '3.5.1', guzzle: '8.8.1'}
+          - {php: '8.6', laravel: '13.49.0', easy_sms: '3.5.1', guzzle: '7.19.1'}
+          - {php: '8.6', laravel: '13.49.0', easy_sms: '3.5.1', guzzle: '8.8.1'}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -102,6 +108,7 @@ jobs:
           coverage: none
       - name: Resolve production dependencies as an independent consumer
         env:
+          LARAVEL_VERSION: ${{ matrix.laravel }}
           EASY_SMS_VERSION: ${{ matrix.easy_sms }}
           GUZZLE_VERSION: ${{ matrix.guzzle }}
         run: |
@@ -109,10 +116,15 @@ jobs:
           cd "$consumer_dir"
           composer init --name=maintenance/easy-sms-consumer --no-interaction
           composer config repositories.local path "$GITHUB_WORKSPACE"
-          composer require 'overtrue/laravel-easy-sms:@dev' 'laravel/framework:13.46.0' "overtrue/easy-sms:${EASY_SMS_VERSION}" "guzzlehttp/guzzle:${GUZZLE_VERSION}" --prefer-dist --no-interaction
+          composer require 'overtrue/laravel-easy-sms:@dev' "laravel/framework:${LARAVEL_VERSION}" "overtrue/easy-sms:${EASY_SMS_VERSION}" "guzzlehttp/guzzle:${GUZZLE_VERSION}" 'egulias/email-validator:4.0.7' 'league/commonmark:2.12.0' --prefer-dist --no-interaction
           composer check-platform-reqs --no-dev
           composer audit --locked --no-dev
           composer show overtrue/laravel-easy-sms
           composer show overtrue/easy-sms
           composer show laravel/framework
           composer show guzzlehttp/guzzle
+          composer show egulias/email-validator
+          composer show league/commonmark
+          php -r 'require "vendor/autoload.php"; exit(class_exists("Overtrue\\LaravelEasySms\\EasySmsServiceProvider") ? 0 : 1);'
+          composer prohibits --locked egulias/email-validator 4.0.5 | grep -E 'overtrue/laravel-easy-sms.*conflicts'
+          composer prohibits --locked league/commonmark 2.11.5 | grep -E 'overtrue/laravel-easy-sms.*conflicts'
